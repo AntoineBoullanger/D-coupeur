@@ -13,7 +13,8 @@ def export_clips(
     output_folder,
     segments,
     video_name=None,
-    progress_callback=None
+    progress_callback=None,
+    naming_mode="numbered"
 ):
     source = Path(video_path)
     folder = Path(output_folder)
@@ -25,15 +26,22 @@ def export_clips(
     folder = folder / base
     folder.mkdir(parents=True, exist_ok=True)
 
+    if naming_mode not in ("numbered", "plain"):
+        raise ValueError("Mode de nommage inconnu.")
+
     outputs = []
     total = len(segments)
 
     for pos, segment in enumerate(segments, 1):
-        target = folder / f"Partie {segment.index} -- {base}.mp4"
+        if naming_mode == "numbered":
+            stem = f"Partie {segment.index} -- {base}"
+        else:
+            stem = base if pos == 1 else f"{base} ({pos - 1})"
 
-        suffix = 2
+        target = folder / f"{stem}.mp4"
+        suffix = 1
         while target.exists():
-            target = folder / f"Partie {segment.index} -- {base} ({suffix}).mp4"
+            target = folder / f"{stem} ({suffix}).mp4"
             suffix += 1
 
         cut_video_segment(

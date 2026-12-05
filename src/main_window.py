@@ -3,7 +3,7 @@ import traceback
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 from PySide6.QtWidgets import (QMainWindow, QWidget, QLabel, QPushButton, QFileDialog,
     QLineEdit, QSpinBox, QDoubleSpinBox, QProgressBar, QVBoxLayout, QHBoxLayout,
-    QFormLayout, QMessageBox, QGroupBox)
+    QFormLayout, QMessageBox, QGroupBox, QComboBox)
 from src.video_engine import analyze_video
 from src.clip_splitter import split_video_timeline
 from src.clip_exporter import export_clips
@@ -13,10 +13,11 @@ class ProcessingWorker(QObject):
     status = Signal(str)
     finished = Signal(str)
     error = Signal(str)
-    def __init__(self, video, output, minimum, maximum, overlap):
+    def __init__(self, video, output, minimum, maximum, overlap, naming_mode):
         super().__init__()
         self.video, self.output = Path(video), Path(output)
         self.minimum, self.maximum, self.overlap = minimum, maximum, overlap
+        self.naming_mode = naming_mode
     @Slot()
     def run(self):
         try:
@@ -27,7 +28,7 @@ class ProcessingWorker(QObject):
             def update(done, total, filename):
                 self.progress.emit(round(done * 100 / total))
                 self.status.emit(f"Clip {done}/{total} créé : {filename}")
-            outputs = export_clips(self.video, self.output, segments, self.video.stem, update)
+            outputs = export_clips(self.video, self.output, segments, self.video.stem, update, self.naming_mode)
             self.progress.emit(100)
             self.finished.emit(f"{len(outputs)} clip(s) créé(s) dans :\\n{self.output}")
         except Exception as exc:
@@ -47,8 +48,11 @@ class MainWindow(QMainWindow):
         self.minimum = QSpinBox(); self.minimum.setRange(1, 3600); self.minimum.setValue(30); self.minimum.setSuffix(" s")
         self.maximum = QSpinBox(); self.maximum.setRange(1, 3600); self.maximum.setValue(34); self.maximum.setSuffix(" s")
         self.overlap = QDoubleSpinBox(); self.overlap.setRange(0, 3599); self.overlap.setDecimals(1); self.overlap.setValue(2); self.overlap.setSuffix(" s")
+        self.naming = QComboBox()
+        self.naming.addItem("Partie 1 -- Nom de la vidéo", "numbered")
+        self.naming.addItem("Nom de la vidéo uniquement", "plain")
         group = QGroupBox("Paramètres")
-        form = QFormLayout(); form.addRow("Durée minimale :", self.minimum); form.addRow("Durée maximale :", self.maximum); form.addRow("Chevauchement :", self.overlap); group.setLayout(form)
+        form = QFormLayout(); form.addRow("Durée minimale :", self.minimum); form.addRow("Durée maximale :", self.maximum); form.addRow("Chevauchement :", self.overlap); form.addRow("Nommage des clips :", self.naming); group.setLayout(form)
         self.start = QPushButton("Découper la vidéo"); self.start.clicked.connect(self.start_cut)
         self.progress = QProgressBar(); self.progress.setRange(0, 100)
         self.status = QLabel("Choisis une vidéo et un dossier de destination."); self.status.setWordWrap(True)
@@ -78,7 +82,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Paramètres invalides", "Le chevauchement doit être inférieur à la durée minimale."); return
         self.start.setEnabled(False); self.progress.setValue(0); self.status.setText("Préparation…")
         self.thread = QThread(self)
-        self.worker = ProcessingWorker(video, output, self.minimum.value(), self.maximum.value(), self.overlap.value())
+        self.worker = ProcessingWorker(video, output, self.minimum.value(), self.maximum.value(), self.overlap.value(), self.naming.currentData())
         self.worker.moveToThread(self.thread)
         self.thread.started.connect(self.worker.run)
         self.worker.progress.connect(self.progress.setValue); self.worker.status.connect(self.status.setText)
