@@ -1,1 +1,3 @@
-PySide6\npytest\nPillow\n
+PySide6
+pytest
+Pillow
